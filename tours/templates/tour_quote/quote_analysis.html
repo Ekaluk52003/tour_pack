@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}Quote Analysis{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto">
+
+  <!-- Header banner -->
+  <div class="p-6 mb-6 text-white rounded-lg shadow-lg" style="background:linear-gradient(120deg,#1e3a8a 0%,#4f46e5 55%,#7c3aed 100%)">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center justify-center rounded-lg" style="width:3rem;height:3rem;background:rgba(255,255,255,.15)">
+        <svg style="width:1.75rem;height:1.75rem" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/></svg>
+      </div>
+      <div>
+        <h1 class="text-2xl font-bold">Quote Analysis</h1>
+        <p class="text-sm" style="opacity:.85">What gets a Con. Ref.</p>
+      </div>
+    </div>
+    <p class="mt-3 text-xs" style="opacity:.75">
+      A quote "wins" when it has a Connections Ref. Invoices are not used. Each quote version counts once, so clients with many versions lower the rate.
+      The default start date is Nov 2025, when Con. Ref. started being filled in regularly. Recent quotes may still be waiting for a reply.
+    </p>
+  </div>
+
+  <!-- Filter -->
+  <div class="p-4 mb-6 bg-white rounded-lg shadow dark:bg-gray-800">
+    <form method="get" class="flex flex-wrap items-end gap-4">
+      <div style="width:12rem">
+        <label for="date_from" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Created From</label>
+        <input type="date" name="date_from" id="date_from" value="{{ date_from }}"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white text-sm">
+      </div>
+      <div style="width:12rem">
+        <label for="date_to" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Created To</label>
+        <input type="date" name="date_to" id="date_to" value="{{ date_to }}"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white text-sm">
+      </div>
+      <div class="flex items-end gap-2">
+        <button type="submit" class="px-4 py-2 text-sm font-medium text-white rounded-md shadow" style="background:linear-gradient(90deg,#4f46e5,#7c3aed)">Filter</button>
+        <a href="{% url 'quote_analysis' %}" class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600">Reset</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- KPI cards -->
+  <div class="grid grid-cols-1 gap-4 mb-6 md:grid-cols-3">
+    <div class="flex items-center justify-between p-5 text-white rounded-lg shadow-lg" style="background:linear-gradient(135deg,#3b82f6,#6366f1)">
+      <div>
+        <p class="text-xs font-medium tracking-wide uppercase" style="opacity:.8">Quotes</p>
+        <p class="text-3xl font-bold">{{ total }}</p>
+      </div>
+      <svg style="width:2.5rem;height:2.5rem;opacity:.6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/></svg>
+    </div>
+    <div class="flex items-center justify-between p-5 text-white rounded-lg shadow-lg" style="background:linear-gradient(135deg,#10b981,#0d9488)">
+      <div>
+        <p class="text-xs font-medium tracking-wide uppercase" style="opacity:.8">With Con. Ref.</p>
+        <p class="text-3xl font-bold">{{ won }}</p>
+      </div>
+      <svg style="width:2.5rem;height:2.5rem;opacity:.6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+    </div>
+    <div class="flex items-center justify-between p-5 text-white rounded-lg shadow-lg" style="background:linear-gradient(135deg,#f59e0b,#ef4444)">
+      <div>
+        <p class="text-xs font-medium tracking-wide uppercase" style="opacity:.8">Con. Ref. rate (baseline)</p>
+        <p class="text-3xl font-bold">{{ rate }}%</p>
+      </div>
+      <svg style="width:2.5rem;height:2.5rem;opacity:.6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941"/></svg>
+    </div>
+  </div>
+
+  <!-- How the baseline works -->
+  <div class="flex gap-3 p-4 mb-4 text-sm text-gray-700 bg-white rounded-lg shadow dark:bg-gray-800 dark:text-gray-200" style="border-left:4px solid #f59e0b">
+    <svg style="width:1.5rem;height:1.5rem;flex-shrink:0;color:#f59e0b" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"/></svg>
+    <div>
+      <p class="font-semibold">How the baseline is set</p>
+      <p class="mt-1">
+        Baseline = quotes with a Con. Ref. ÷ all quotes in the selected dates
+        = {{ won }} ÷ {{ total }} = <span class="font-semibold">{{ rate }}%</span>.
+        It is the "average" chance a quote gets booked. It changes when you change the dates.
+      </p>
+      <p class="mt-1">
+        Each bar is the same calculation for one group only (e.g. quotes with alternative hotels).
+        <span class="font-semibold text-green-600 dark:text-green-400">Green</span> = the group does better than average,
+        gray = worse. The dashed orange line marks the baseline on every chart.
+        Groups with few quotes (e.g. 3/5) can swing a lot, so check the quote count next to each %.
+      </p>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="flex flex-wrap items-center gap-4 mb-4 text-xs text-gray-600 dark:text-gray-300">
+    <span class="flex items-center gap-1"><span class="rounded" style="display:inline-block;width:12px;height:12px;background:linear-gradient(90deg,#10b981,#34d399)"></span> Above baseline / with Con. Ref.</span>
+    <span class="flex items-center gap-1"><span class="rounded" style="display:inline-block;width:12px;height:12px;background:linear-gradient(90deg,#64748b,#94a3b8)"></span> Below baseline</span>
+    <span class="flex items-center gap-1"><span class="rounded" style="display:inline-block;width:12px;height:12px;background:linear-gradient(180deg,#a5b4fc,#c7d2fe)"></span> Quotes without Con. Ref.</span>
+    <span class="flex items-center gap-1"><span style="display:inline-block;width:0;height:12px;border-left:2px dashed #f59e0b"></span> Baseline {{ rate }}%</span>
+  </div>
+
+  <!-- Monthly chart -->
+  <div class="p-4 mb-6 bg-white rounded-lg shadow dark:bg-gray-800">
+    <h2 class="flex items-center gap-2 mb-3 text-sm font-semibold text-gray-700 dark:text-gray-200">
+      <span class="flex items-center justify-center text-white rounded-md" style="width:1.75rem;height:1.75rem;background:linear-gradient(135deg,#4f46e5,#7c3aed)">
+        <svg style="width:1rem;height:1rem" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>
+      </span>
+      Quotes per month
+    </h2>
+    <div class="flex items-end gap-1 overflow-x-auto" style="height:14rem">
+      {% for r in month_rows %}
+      <div class="flex flex-col items-center flex-1" style="min-width:2.5rem; height:100%" title="{{ r.key }}: {{ r.won }}/{{ r.n }} ({{ r.rate }}%)">
+        <span class="text-xs font-semibold {% if r.rate >= rate %}text-green-600 dark:text-green-400{% else %}text-gray-500 dark:text-gray-400{% endif %}">{{ r.rate }}%</span>
+        <div class="flex flex-col justify-end w-full" style="flex:1">
+          <div class="w-full rounded-t" style="height:{{ r.h_n }}%; background:linear-gradient(180deg,#a5b4fc,#c7d2fe); display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden">
+            <div class="w-full" style="height:{% widthratio r.won r.n 100 %}%; background:linear-gradient(180deg,#34d399,#059669)"></div>
+          </div>
+        </div>
+        <span class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ r.key|slice:"2:" }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    {% for title, icon, rows in sections %}
+      {% include "tour_quote/_rate_table.html" %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

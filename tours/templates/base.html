@@ -60,6 +60,13 @@
                 >Service Price</a
               >
               {% endif %}
+              {% if user.is_superuser or is_owner %}
+              <a
+                href="{% url 'quote_analysis' %}"
+                class="px-3 py-2 text-sm font-medium transition-colors duration-200 {% if request.resolver_match.url_name == 'quote_analysis' %}bg-blue-800 dark:bg-gray-700{% else %}hover:bg-blue-800 dark:hover:bg-gray-700{% endif %}"
+                >Quote Analysis</a
+              >
+              {% endif %}
               <!-- Invoice & Payment dropdown -->
               {% if user.is_superuser or is_owner %}
               <div class="relative" x-data="{ invoiceOpen: false }">
@@ -224,6 +231,11 @@
         >
           {% endif %}
           {% if user.is_superuser or is_owner %}
+          <a
+            href="{% url 'quote_analysis' %}"
+            class="block px-3 py-2 text-base font-medium transition-colors duration-200 {% if request.resolver_match.url_name == 'quote_analysis' %}bg-blue-800 dark:bg-gray-700{% else %}hover:bg-blue-800 dark:hover:bg-gray-700{% endif %}"
+            >Quote Analysis</a
+          >
           <div x-data="{ invoiceMobileOpen: false }">
             <button
               @click="invoiceMobileOpen = !invoiceMobileOpen"

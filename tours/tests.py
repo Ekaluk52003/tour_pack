@@ -211,3 +211,23 @@ class TourPackagesInvoiceColumnTest(TestCase):
         self.assertNotContains(self.client.get('/'), inv.invoice_number)
         staff.groups.add(Group.objects.create(name='owner'))
         self.assertContains(self.client.get('/'), inv.invoice_number)
+
+
+class QuoteAnalysisTest(TestCase):
+    def test_rates_by_alternative_hotels(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        TourPackageQuote.objects.create(name='a', customer_name='HAS_Tibo', connection_ref='123', alternative_hotels=[{'name': 'H1'}])
+        TourPackageQuote.objects.create(name='b', customer_name='HAS_Tibo', connection_ref=' ')
+        r = self.client.get('/quote-analysis/', {'date_from': 'junk'})
+        self.assertEqual((r.context['total'], r.context['won'], r.context['rate']), (2, 1, 50.0))
+        alt = {t: rows for t, _, rows in r.context['sections']}['Alternative hotels offered']
+        self.assertEqual([(x['key'], x['rate']) for x in alt], [('With alternative hotels', 100.0), ('No alternative hotels', 0.0)])
+
+    def test_only_superuser_or_owner(self):
+        from django.contrib.auth.models import Group
+        user = User.objects.create_user('assist', password='x')
+        user.groups.add(Group.objects.create(name='assistance'))
+        self.client.force_login(user)
+        self.assertEqual(self.client.get('/quote-analysis/').status_code, 403)
+        user.groups.add(Group.objects.create(name='owner'))
+        self.assertEqual(self.client.get('/quote-analysis/').status_code, 200)

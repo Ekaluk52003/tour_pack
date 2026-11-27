@@ -17,6 +17,7 @@ urlpatterns = [
     path('', views.tour_packages, name='tour_packages'),
     path('get-predefined-tour-quote/<int:quote_id>/', views.get_predefined_tour_quote, name='get_predefined_tour_quote'),
     path('route-suggest-guide/', login_required(TemplateView.as_view(template_name='tour_quote/route_suggest_guide.html')), name='route_suggest_guide'),
+    path('quote-analysis/', views.quote_analysis, name='quote_analysis'),
     path('suggest-tour-quote/', views.suggest_tour_quote, name='suggest_tour_quote'),
     path('tour-package/<int:pk>/send-email/', views.send_tour_package_email, name='send_tour_package_email'),
     path('tour-package/<str:package_reference>/duplicate/', views.duplicate_tour_package, name='duplicate_tour_package'),

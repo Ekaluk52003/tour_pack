@@ -3044,6 +3044,21 @@ def export_service_expense_template(request, tour_pack_type_id):
 
 @login_required
 @superuser_or_owner_required
+def invoice_delete(request, invoice_id):
+    invoice = get_object_or_404(Invoice, id=invoice_id)
+    if request.method != 'POST':
+        return redirect('invoice_detail', invoice_id=invoice.id)
+    if not invoice.can_delete:
+        messages.error(request, f'Invoice {invoice.invoice_number} cannot be deleted: only Draft invoices with no paid supplier payments can be. Cancel it instead.')
+        return redirect('invoice_detail', invoice_id=invoice.id)
+    number = invoice.invoice_number
+    invoice.delete()  # cascades to its items and supplier expenses
+    messages.success(request, f'Invoice {number} deleted.')
+    return redirect('invoice_list')
+
+
+@login_required
+@superuser_or_owner_required
 def invoice_detail(request, invoice_id):
     # per-service profit mapping with grouping visuals
     invoice = get_object_or_404(Invoice, id=invoice_id)

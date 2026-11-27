@@ -7,15 +7,6 @@
     <div class="p-6 mx-auto max-w-2xl bg-white rounded-lg shadow-md dark:bg-gray-800">
         <h1 class="mb-6 text-2xl font-bold dark:text-gray-200">Import Tour Package from JSON</h1>
         
-        {% if messages %}
-        <div class="mb-6">
-            {% for message in messages %}
-                <div class="p-4 mb-4 rounded-lg {% if message.tags == 'success' %}bg-green-100 text-green-700 dark:bg-green-800 dark:text-green-200{% else %}bg-red-100 text-red-700 dark:bg-red-800 dark:text-red-200{% endif %}">
-                    {{ message }}
-                </div>
-            {% endfor %}
-        </div>
-        {% endif %}
         
         <form method="post" enctype="multipart/form-data" class="space-y-6">
             {% csrf_token %}

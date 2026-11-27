@@ -15,11 +15,6 @@
     </a>
   </div>
 
-  {% if messages %}
-    {% for msg in messages %}
-    <div class="mb-4 px-4 py-3 rounded-lg text-sm bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">{{ msg }}</div>
-    {% endfor %}
-  {% endif %}
 
   <form method="post" class="space-y-5">
     {% csrf_token %}

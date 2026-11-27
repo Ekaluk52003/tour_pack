@@ -330,6 +330,11 @@ class Invoice(models.Model):
             self.invoice_number = InvoiceReferenceID.get_next_reference()
         super().save(*args, **kwargs)
 
+    @property
+    def can_delete(self):
+        # Only unsent drafts with no paid supplier payments; anything else should be cancelled to keep its history.
+        return self.status == self.STATUS_DRAFT and not self.supplier_expenses.filter(status='Paid').exists()
+
     def recalculate_total(self):
         result = self.items.aggregate(total=Sum('amount'))
         self.total_amount = result['total'] or Decimal('0.00')

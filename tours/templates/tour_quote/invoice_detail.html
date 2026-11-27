@@ -271,6 +271,16 @@
        class="px-6 py-3 font-semibold text-center text-white bg-blue-500 rounded-lg transition hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700">
       Back to Package
     </a>
+    {% if invoice.can_delete %}
+    <form method="post" action="{% url 'invoice_delete' invoice.id %}"
+          onsubmit="return confirm('Delete invoice {{ invoice.invoice_number|escapejs }} and all its supplier payments? This cannot be undone.')">
+      {% csrf_token %}
+      <button type="submit"
+              class="w-full px-6 py-3 font-semibold text-center text-red-700 bg-red-100 rounded-lg transition hover:bg-red-200 dark:bg-red-900 dark:text-red-300 dark:hover:bg-red-800">
+        Delete Invoice
+      </button>
+    </form>
+    {% endif %}
   </div>
 
 </div>

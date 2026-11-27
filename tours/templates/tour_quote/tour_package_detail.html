@@ -28,6 +28,33 @@
             {% endif %}
         </div>
 
+        {% if user.is_superuser or is_owner %}
+        <!-- Invoices generated from this quote -->
+        <div class="p-6 border-b dark:border-gray-700">
+            <h2 class="mb-4 text-2xl font-semibold dark:text-gray-200">Invoices</h2>
+            {% with invoices=package.invoices.all %}
+            {% if invoices %}
+            <ul class="divide-y divide-gray-100 dark:divide-gray-700 dark:text-gray-300">
+                {% for inv in invoices %}
+                <li class="flex flex-wrap gap-x-4 gap-y-1 items-center py-2">
+                    <a href="{% url 'invoice_detail' inv.id %}" class="font-semibold text-blue-600 hover:underline dark:text-blue-400">{{ inv.invoice_number }}</a>
+                    <span class="px-2 py-0.5 text-xs rounded-full
+                        {% if inv.status == 'Paid' %}bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300
+                        {% elif inv.status == 'Cancelled' %}bg-gray-100 text-gray-600 dark:bg-gray-600 dark:text-gray-300
+                        {% elif inv.status == 'Overdue' %}bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300
+                        {% else %}bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300{% endif %}">{{ inv.status }}</span>
+                    <span class="text-sm">{{ inv.issue_date|date:"M d, Y" }}</span>
+                    <span class="text-sm font-medium">฿{{ inv.total_amount|intcomma }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-gray-500 dark:text-gray-400">No invoices yet.</p>
+            {% endif %}
+            {% endwith %}
+        </div>
+        {% endif %}
+
         <!-- Customer Info Section -->
         <div class="p-6 border-b dark:border-gray-700">
             <h2 class="mb-4 text-2xl font-semibold dark:text-gray-200">Customer Information</h2>

@@ -155,3 +155,46 @@ class SupplierPaymentOverviewTest(TestCase):
         self.assertEqual(r.context['grand_total'], 10)
         r = self.client.get(reverse('supplier_payment_detail', args=['SO/ Bangkok']), {'status': 'all'})
         self.assertEqual((r.status_code, r.context['total']), (200, 10))
+
+
+class InvoiceDeleteTest(TestCase):
+    """Only Draft invoices with no paid supplier payments can be deleted; the rest must be cancelled."""
+
+    def test_delete_rules(self):
+        from django.urls import reverse
+        from .models import Invoice, SupplierExpense
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='9001', tour_pack_type=TourPackType.objects.create(name='Std'))
+        draft = Invoice.objects.create(tour_package=q, status='Draft')
+        SupplierExpense.objects.create(invoice=draft, supplier_name='S', description='d', amount=10)
+        sent = Invoice.objects.create(tour_package=q, status='Sent')
+        paid_draft = Invoice.objects.create(tour_package=q, status='Draft')
+        SupplierExpense.objects.create(invoice=paid_draft, supplier_name='S', description='d', amount=10, status='Paid')
+
+        self.assertContains(self.client.get(reverse('invoice_detail', args=[draft.id])), 'Delete Invoice')
+        self.assertNotContains(self.client.get(reverse('invoice_detail', args=[sent.id])), 'Delete Invoice')
+
+        for inv in (sent, paid_draft):
+            self.client.post(reverse('invoice_delete', args=[inv.id]))
+            self.assertTrue(Invoice.objects.filter(id=inv.id).exists())
+        self.client.get(reverse('invoice_delete', args=[draft.id]))  # GET never deletes
+        self.assertTrue(Invoice.objects.filter(id=draft.id).exists())
+
+        r = self.client.post(reverse('invoice_delete', args=[draft.id]))
+        self.assertRedirects(r, reverse('invoice_list'))
+        self.assertFalse(Invoice.objects.filter(id=draft.id).exists())
+        self.assertFalse(SupplierExpense.objects.filter(invoice_id=draft.id).exists())
+
+
+class QuoteDetailInvoiceLinksTest(TestCase):
+    def test_invoice_links_only_for_superuser_or_owner(self):
+        from django.urls import reverse
+        from .models import Invoice
+        q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='9002',
+                                            tour_pack_type=TourPackType.objects.create(name='Std'))
+        inv = Invoice.objects.create(tour_package=q)
+        url, link = reverse('tour_package_detail', args=['9002']), reverse('invoice_detail', args=[inv.id])
+        self.client.force_login(User.objects.create_user('staff'))
+        self.assertNotContains(self.client.get(url), link)
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.assertContains(self.client.get(url), link)

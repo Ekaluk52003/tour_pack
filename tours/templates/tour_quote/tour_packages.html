@@ -40,6 +40,7 @@
                     <th scope="col" class="px-6 py-3">Created At</th>
                     <th scope="col" class="px-6 py-3">Prepared By</th>
                     <th scope="col" class="px-6 py-3">Con. Ref.</th>
+                    {% if user.is_superuser or is_owner %}<th scope="col" class="px-6 py-3">Invoices</th>{% endif %}
                     <th scope="col" class="px-6 py-3">Actions</th>
                 </tr>
             </thead>
@@ -67,6 +68,16 @@
                             <span class="text-gray-400">-</span>
                         {% endif %}
                     </td>
+                    {% if user.is_superuser or is_owner %}
+                    <td class="px-6 py-4">
+                        {% for inv in package.invoices.all %}
+                        <a href="{% url 'invoice_detail' inv.id %}" title="{{ inv.status }}"
+                           class="block whitespace-nowrap hover:underline {% if inv.status == 'Cancelled' %}text-gray-400 line-through{% else %}text-blue-600 dark:text-blue-400{% endif %}">{{ inv.invoice_number }}</a>
+                        {% empty %}
+                        <span class="text-gray-400">-</span>
+                        {% endfor %}
+                    </td>
+                    {% endif %}
                     <td class="px-6 py-4">
                         <div class="flex space-x-2">
                             <a href="{% url 'tour_package_detail' package.package_reference %}" class="flex items-center px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg transition-colors duration-200 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800">
@@ -82,7 +93,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8" class="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colspan="{% if user.is_superuser or is_owner %}9{% else %}8{% endif %}" class="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                         <div class="flex flex-col justify-center items-center">
                             <svg class="mb-3 w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                             <p class="text-lg">No packages found.</p>

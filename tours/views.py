@@ -869,7 +869,7 @@ def tour_packages(request):
 
     # Pagination: Show 10 packages per page
 
-    packages = packages.order_by('-created_at')
+    packages = packages.order_by('-created_at').prefetch_related('invoices')
 
     paginator = Paginator(packages, 10)
     page_number = request.GET.get('page')

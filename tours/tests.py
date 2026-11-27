@@ -198,3 +198,16 @@ class QuoteDetailInvoiceLinksTest(TestCase):
         self.assertNotContains(self.client.get(url), link)
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         self.assertContains(self.client.get(url), link)
+
+
+class TourPackagesInvoiceColumnTest(TestCase):
+    def test_invoice_column_only_for_superuser_or_owner(self):
+        from django.contrib.auth.models import Group
+        from .models import Invoice
+        q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='9003')
+        inv = Invoice.objects.create(tour_package=q)
+        staff = User.objects.create_user('staff')
+        self.client.force_login(staff)
+        self.assertNotContains(self.client.get('/'), inv.invoice_number)
+        staff.groups.add(Group.objects.create(name='owner'))
+        self.assertContains(self.client.get('/'), inv.invoice_number)

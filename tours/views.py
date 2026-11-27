@@ -19,6 +19,8 @@ from django.utils.decorators import method_decorator
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Prefetch, Q
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 import traceback
 from decimal import Decimal, InvalidOperation
 import json
@@ -2912,7 +2914,13 @@ def edit_invoice(request, invoice_id):
 
             invoice.recalculate_total()
 
-        messages.success(request, f'Invoice {invoice.invoice_number} updated.')
+            # Must run after the expense rebuild above, or the form data would re-create them as Pending.
+            cancelled = 0
+            if invoice.status == Invoice.STATUS_CANCELLED:
+                cancelled = invoice.supplier_expenses.filter(status=SupplierExpense.STATUS_PENDING).update(status=SupplierExpense.STATUS_CANCELLED)
+
+        messages.success(request, f'Invoice {invoice.invoice_number} updated.'
+                         + (f' {cancelled} pending supplier payment(s) cancelled.' if cancelled else ''))
         return redirect('invoice_detail', invoice_id=invoice.id)
 
     existing_items = list(invoice.items.all().order_by('order'))
@@ -3291,7 +3299,10 @@ def update_supplier_expense_status(request, expense_id):
         expense.status = new_status
         expense.save(update_fields=['status'])
         expense.invoice.recalculate_total()
-    return redirect(request.POST.get('next', reverse('supplier_payment_detail', args=[expense.supplier_name])))
+    next_url = request.POST.get('next', '')
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        next_url = reverse('supplier_payment_detail', args=[expense.supplier_name])
+    return redirect(next_url)
 
 
 @login_required
@@ -3395,6 +3406,7 @@ def supplier_payment_overview(request):
         SupplierExpense.objects
         .exclude(supplier_name__isnull=True)
         .exclude(supplier_name='')
+        .exclude(status=SupplierExpense.STATUS_CANCELLED)
         .values('supplier_name')
         .annotate(
             total_amount=Coalesce(Sum('amount'), Decimal('0')),
@@ -3442,7 +3454,7 @@ def supplier_payment_detail(request, supplier_name):
     if status_filter != 'all':
         expenses_qs = expenses_qs.filter(status=status_filter)
 
-    total = sum(e.amount for e in expenses_qs)
+    total = sum(e.amount for e in expenses_qs if e.status != SupplierExpense.STATUS_CANCELLED)
 
     context = {
         'supplier_name': supplier_name,
@@ -3458,57 +3470,50 @@ def supplier_payment_detail(request, supplier_name):
 @login_required
 @superuser_or_owner_required
 def pending_payment_list(request):
-    """List all supplier payments with filters for status and due date range."""
-    from django.db.models import Q
-
-    # Get filter parameters
-    status_filter = request.GET.get('status', '')
+    """List supplier payments (Pending by default) with filters for status, due date, supplier and invoice."""
+    status_filter = request.GET.get('status', SupplierExpense.STATUS_PENDING)
     due_date_from = request.GET.get('due_date_from', '')
     due_date_to = request.GET.get('due_date_to', '')
     supplier_filter = request.GET.get('supplier', '')
+    invoice_filter = request.GET.get('invoice', '').strip()
 
-    # Base queryset
-    expenses = SupplierExpense.objects.select_related('invoice', 'supplier').all()
-
-    # Apply filters
-    if status_filter:
+    expenses = SupplierExpense.objects.select_related('invoice', 'supplier')
+    if status_filter != 'all':
         expenses = expenses.filter(status=status_filter)
-    if due_date_from:
-        expenses = expenses.filter(due_date__gte=due_date_from)
-    if due_date_to:
-        expenses = expenses.filter(due_date__lte=due_date_to)
+    # parse_custom_date returns None for junk, so a bad date in the URL is ignored instead of a 500.
+    if parse_custom_date(due_date_from):
+        expenses = expenses.filter(due_date__gte=parse_custom_date(due_date_from))
+    if parse_custom_date(due_date_to):
+        expenses = expenses.filter(due_date__lte=parse_custom_date(due_date_to))
     if supplier_filter:
         expenses = expenses.filter(supplier_name__icontains=supplier_filter)
+    if invoice_filter:
+        expenses = expenses.filter(invoice__invoice_number__icontains=invoice_filter)
 
-    # Order by due date (nulls last), then by supplier name
     expenses = expenses.order_by('due_date', 'supplier_name')
 
-    # Calculate totals before pagination
-    total_amount = sum(e.amount for e in expenses)
-    pending_amount = sum(e.amount for e in expenses if e.status == 'Pending')
-    paid_amount = sum(e.amount for e in expenses if e.status == 'Paid')
-    expense_count = expenses.count()
+    totals = expenses.exclude(status=SupplierExpense.STATUS_CANCELLED).aggregate(
+        total=Sum('amount'),
+        pending=Sum(Case(When(status=SupplierExpense.STATUS_PENDING, then=F('amount')), default=Decimal('0'), output_field=DecimalField())),
+    )
 
-    # Paginate
-    paginator = Paginator(expenses, 20)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
-
-    # Get unique suppliers for filter dropdown
-    suppliers = SupplierExpense.objects.exclude(supplier_name__isnull=True).exclude(supplier_name='').values_list('supplier_name', flat=True).distinct().order_by('supplier_name')
+    page_obj = Paginator(expenses, 20).get_page(request.GET.get('page'))
+    query = request.GET.copy()
+    query.pop('page', None)
 
     context = {
         'page_obj': page_obj,
         'expenses': page_obj,
-        'total_amount': total_amount,
-        'pending_amount': pending_amount,
-        'paid_amount': paid_amount,
-        'expense_count': expense_count,
+        'total_amount': totals['total'] or Decimal('0'),
+        'pending_amount': totals['pending'] or Decimal('0'),
+        'expense_count': page_obj.paginator.count,
         'status_filter': status_filter,
         'due_date_from': due_date_from,
         'due_date_to': due_date_to,
         'supplier_filter': supplier_filter,
-        'suppliers': suppliers,
+        'invoice_filter': invoice_filter,
         'status_choices': SupplierExpense.STATUS_CHOICES,
+        'extra_params': '&' + query.urlencode() if query else '',
+        'today': timezone.localdate(),
     }
     return render(request, 'tour_quote/pending_payment_list.html', context)

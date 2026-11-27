@@ -92,3 +92,66 @@ class SuggestTourQuoteTest(TestCase):
         self.client.force_login(self.user)
         r = self.client.get('/suggest-tour-quote/', {'route': 'Nowhere:2', 'tour_pack_type': self.pack.id})
         self.assertEqual(r.status_code, 400)
+
+
+class CancelInvoiceTest(TestCase):
+    """Cancelling an invoice cancels its pending supplier payments, but keeps paid ones."""
+
+    def test_cancel_cancels_pending_expenses(self):
+        import json
+        from django.urls import reverse
+        from .models import Invoice, SupplierExpense
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='CXL1')
+        inv = Invoice.objects.create(tour_package=q)
+        expenses = [{'supplier_name': 'S', 'description': 'd', 'amount': '10', 'status': s} for s in ('Pending', 'Paid')]
+        self.client.post(reverse('edit_invoice', args=[inv.id]), {
+            'status': 'Cancelled', 'issue_date': '2026-01-01', 'invoice_items_json': '[]', 'supplier_expenses_json': json.dumps(expenses)})
+        self.assertEqual(sorted(SupplierExpense.objects.filter(invoice=inv).values_list('status', flat=True)),
+                         ['Cancelled', 'Paid'])
+
+
+class PendingPaymentListTest(TestCase):
+    def setUp(self):
+        from .models import Invoice, SupplierExpense
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        inv = Invoice.objects.create(tour_package=TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='PPL1'))
+        for i in range(21):
+            SupplierExpense.objects.create(invoice=inv, supplier_name='A & B', description='d', amount=10)
+        SupplierExpense.objects.create(invoice=inv, supplier_name='A & B', description='d', amount=99, status='Cancelled')
+        self.paid = SupplierExpense.objects.create(invoice=inv, supplier_name='A & B', description='d', amount=5, status='Paid')
+
+    def test_defaults_to_pending_and_totals_skip_cancelled(self):
+        r = self.client.get('/pending-payments/')
+        self.assertEqual(r.context['expense_count'], 21)
+        r = self.client.get('/pending-payments/', {'status': 'all'})
+        self.assertEqual((r.context['expense_count'], r.context['total_amount'], r.context['pending_amount']), (23, 215, 210))
+
+    def test_bad_date_ignored_and_filters_encoded_for_paging(self):
+        r = self.client.get('/pending-payments/', {'supplier': 'A & B', 'due_date_from': 'junk', 'page': 2})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('supplier=A+%26+B', r.context['extra_params'])
+        self.assertNotIn('page=', r.context['extra_params'])
+
+    def test_mark_paid_rejects_offsite_next(self):
+        from django.urls import reverse
+        url = reverse('update_supplier_expense_status', args=[self.paid.id])
+        r = self.client.post(url, {'status': 'Paid', 'next': 'https://evil.example/'})
+        self.assertNotIn('evil', r['Location'])
+        r = self.client.post(url, {'status': 'Paid', 'next': '/pending-payments/?page=2'})
+        self.assertEqual(r['Location'], '/pending-payments/?page=2')
+
+
+class SupplierPaymentOverviewTest(TestCase):
+    def test_slash_in_supplier_name_and_cancelled_excluded(self):
+        from django.urls import reverse
+        from .models import Invoice, SupplierExpense
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        inv = Invoice.objects.create(tour_package=TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='SPO1'))
+        SupplierExpense.objects.create(invoice=inv, supplier_name='SO/ Bangkok', description='d', amount=10)
+        SupplierExpense.objects.create(invoice=inv, supplier_name='SO/ Bangkok', description='d', amount=99, status='Cancelled')
+        r = self.client.get(reverse('supplier_payment_overview'))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context['grand_total'], 10)
+        r = self.client.get(reverse('supplier_payment_detail', args=['SO/ Bangkok']), {'status': 'all'})
+        self.assertEqual((r.status_code, r.context['total']), (200, 10))

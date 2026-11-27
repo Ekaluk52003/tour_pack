@@ -898,7 +898,7 @@ class SupplierServiceAdmin(admin.ModelAdmin):
 class SupplierExpenseInline(admin.TabularInline):
     model = SupplierExpense
     extra = 1
-    fields = ('supplier', 'supplier_name', 'description', 'qty', 'unit_price', 'category', 'amount', 'due_date', 'status', 'reference_number')
+    fields = ('supplier', 'supplier_name', 'description', 'unit_price', 'amount', 'due_date', 'status', 'reference_number')
     autocomplete_fields = ('supplier',)
 
 
@@ -909,6 +909,12 @@ class InvoiceAdmin(admin.ModelAdmin):
     search_fields = ('invoice_number', 'tour_package__customer_name', 'agency__name')
     readonly_fields = ('invoice_number', 'created_at', 'created_by', 'total_amount')
     inlines = [InvoiceItemInline, SupplierExpenseInline]
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if form.instance.status == Invoice.STATUS_CANCELLED:
+            form.instance.supplier_expenses.filter(status=SupplierExpense.STATUS_PENDING).update(status=SupplierExpense.STATUS_CANCELLED)
+
     fieldsets = (
         (None, {
             'fields': ('invoice_number', 'tour_package', 'agency', 'status', 'notes')

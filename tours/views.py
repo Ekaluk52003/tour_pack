@@ -920,7 +920,7 @@ def suggest_tour_quote(request):
         # on a tie). The next window starts at the last stop of this one, and stops already copied are not
         # touched again. A stop no window covers is left for the user.
         # Plain tuples via values_list: building ORM objects for every past day was the slow part.
-        Day = namedtuple('Day', 'city_id hotel_id services')
+        Day = namedtuple('Day', 'city_id hotel_id services note', defaults=('',))
         pkg_ids = set(TourDay.objects.filter(city_id__in={c for c, _ in route}).values_list('tour_package_id', flat=True))
         pkgs = {p.id: p for p in TourPackageQuote.objects.filter(id__in=pkg_ids).only('id', 'package_reference')}
         day_services = defaultdict(list)
@@ -941,10 +941,31 @@ def suggest_tour_quote(request):
                     stops.append((d.city_id, [d]))
             past.append((pkgs[pid], stops, [(c, len(ds)) for c, ds in stops]))
 
-        def find(pos, w):
+        def find(pos, w, loose=False):
             want = route[pos:pos + w]
-            return [(pkg, [stops[i + j][1] for j in range(w)])
-                    for pkg, stops, key in past for i in range(len(key) - w + 1) if key[i:i + w] == want]
+            out = []
+            for pkg, stops, key in past:
+                for i in range(len(key) - w + 1):
+                    got = key[i:i + w]
+                    if got == want or (loose and [c for c, _ in got] == [c for c, _ in want]):
+                        out.append((pkg, [stops[i + j][1] for j in range(w)], sum(abs(g[1] - x[1]) for g, x in zip(got, want))))
+            if loose and out:  # keep only the quotes whose nights are closest to the request
+                best = min(o[2] for o in out)
+                out = [o for o in out if o[2] == best]
+            return out
+
+        def fit(days_, n):
+            """Stretch: insert hotel-only days (no services) before the last day. Trim: drop days just before the last."""
+            days_, cut = list(days_), 0
+            while len(days_) < n:
+                days_.insert(len(days_) - 1 if len(days_) > 1 else 1,
+                             Day(days_[0].city_id, days_[0].hotel_id, [], 'extra day added: hotel only, no services'))
+            while len(days_) > n:
+                days_.pop(len(days_) - 2 if len(days_) > 2 else len(days_) - 1)
+                cut += 1
+            if cut:
+                days_[-1] = days_[-1]._replace(note=f'{cut} day(s) removed before this day')
+            return days_
 
         # fill[idx] = (days, package, first_in_window, last_in_window, quotes with the window, same pattern)
         fill = [None] * len(route)
@@ -954,23 +975,25 @@ def suggest_tour_quote(request):
             for w in range(len(route) - pos, 0, -1):
                 if w == 1 and len(route) > 1:
                     break
-                found = find(pos, w)
+                found = find(pos, w) or find(pos, w, loose=True)
                 if found:
                     break
             if not found:
                 pos += 1
                 continue
-            patterns = Counter(tuple(sig(b) for b in blocks) for _, blocks in found)
+            found = [(pkg, [fit(b, route[pos + j][1]) for j, b in enumerate(blocks)], [len(b) for b in blocks])
+                     for pkg, blocks, _ in found]
+            patterns = Counter(tuple(sig(b) for b in blocks) for _, blocks, _ in found)
             newest = {}
-            for pkg, blocks in found:
+            for pkg, blocks, orig in found:
                 pat = tuple(sig(b) for b in blocks)
                 if pat not in newest or pkg.id > newest[pat][0].id:
-                    newest[pat] = (pkg, blocks)
+                    newest[pat] = (pkg, blocks, orig)
             best = max(patterns, key=lambda pt: (patterns[pt], newest[pt][0].id))
-            pkg, blocks = newest[best]
+            pkg, blocks, orig = newest[best]
             for j in range(w):
                 if fill[pos + j] is None:
-                    fill[pos + j] = (blocks[j], pkg, j == 0, j == w - 1, len(found), patterns[best])
+                    fill[pos + j] = (blocks[j], pkg, j == 0, j == w - 1, len(found), patterns[best], orig[j])
             pos += max(w - 1, 1)
 
         days = []
@@ -982,7 +1005,7 @@ def suggest_tour_quote(request):
                                  'guideServices': [], 'matches': 0, 'same': 0, 'source_ref': None, 'mode': 'none',
                                  'manual': True, 'reason': 'no past quote has this route'})
                 continue
-            day_list, pkg, first, last, total, same = fill[idx]
+            day_list, pkg, first, last, total, same, orig_n = fill[idx]
             # a transfer is only trustworthy on a side whose neighbour the copied window really contained
             arrive_ok = idx == 0 or not first
             depart_ok = idx == len(route) - 1 or not last
@@ -1000,9 +1023,11 @@ def suggest_tour_quote(request):
                     reasons.append(f"arrival transfer not copied: no past quote has {city_names[route[idx - 1][0]]} → {me}")
                 if n == nights - 1 and not depart_ok and fill[idx + 1] is None:
                     reasons.append(f"departure transfer not copied: no past quote has {me} → {city_names[route[idx + 1][0]]}")
+                if day.note:
+                    reasons.append(f"Adjusted ({orig_n}-night stay to {nights}): {day.note}")
                 days.append({'city': city_id, 'city_name': me, 'hotel': day.hotel_id, 'hotel_name': hotel_names.get(day.hotel_id),
                              'services': services, 'guideServices': [], 'matches': total, 'same': same,
-                             'source_ref': pkg.package_reference, 'mode': 'exact', 'manual': False,
+                             'source_ref': pkg.package_reference, 'mode': 'approx' if day.note else 'exact', 'manual': False,
                              'reason': '; '.join(reasons)})
         return JsonResponse({'days': days})
     except Exception as e:

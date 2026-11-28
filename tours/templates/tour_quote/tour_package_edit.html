@@ -219,7 +219,7 @@
         <template x-for="(d, i) in (suggestPreview ? suggestPreview.days : [])" :key="i">
           <div class="p-2 mb-1 text-sm rounded border dark:border-gray-600 dark:text-gray-300">
             <div><b x-text="'Night ' + (i + 1) + ' - ' + d.city_name"></b>
-              <span class="px-2 py-0.5 ml-1 text-xs font-semibold rounded-full" :class="d.mode === 'exact' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'" x-text="d.mode === 'exact' ? 'Copied from quote ' + d.source_ref + ' · same pattern in ' + d.same + ' of ' + d.matches + ' quotes' : 'No route match - fill in by hand'"></span>
+              <span class="px-2 py-0.5 ml-1 text-xs font-semibold rounded-full" :class="d.mode === 'approx' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200' : d.mode !== 'none' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'" x-text="d.mode === 'approx' ? 'Adjusted day · quote ' + d.source_ref : d.mode !== 'none' ? 'Copied from quote ' + d.source_ref + ' · same pattern in ' + d.same + ' of ' + d.matches + ' quotes' : 'No route match - fill in by hand'"></span>
               <a x-show="d.source_ref" :href="'/' + d.source_ref + '/'" target="_blank" rel="noopener" class="ml-1 text-sm text-indigo-500 underline" x-text="'Open quote ' + d.source_ref"></a></div>
             <div x-text="'Hotel: ' + (d.hotel_name || 'fill in by hand')" :class="d.hotel_name ? '' : 'text-red-500'"></div>
             <div x-text="'Services: ' + (d.mode === 'none' ? 'fill in by hand' : (d.services.length ? d.services.map(s => s.name).join(', ') : 'none'))"></div>

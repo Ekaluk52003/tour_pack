@@ -66,9 +66,20 @@ class SuggestTourQuoteTest(TestCase):
         self.assertEqual([d['source_ref'] for d in days], [first] * 4 + [second] * 2)
         self.assertEqual({d['hotel_name'] for d in days[2:4]}, {'Hotel Bbb'})
 
+    def test_different_nights_stretch_with_hotel_only_day_before_last_and_trim(self):
+        tour = self.service('Tour A', 'Aaa')
+        dep = self.service('Dep', 'Aaa', transfer=True)
+        self.quote([('Aaa', 3, 'Aaa', [[tour], [tour], [dep]]), ('Bbb', 2, 'Bbb', [])])
+        days = self.suggest('Aaa:4,Bbb:2')
+        self.assertEqual([[s['name'] for s in d['services']] for d in days[:4]], [['Tour A'], ['Tour A'], [], ['Dep']])
+        self.assertEqual([d['mode'] for d in days], ['exact', 'exact', 'approx', 'exact', 'exact', 'exact'])
+        days = self.suggest('Aaa:2,Bbb:2')  # trim: first and last day kept
+        self.assertEqual([[s['name'] for s in d['services']] for d in days[:2]], [['Tour A'], ['Dep']])
+        self.assertEqual([d['mode'] for d in days[:2]], ['exact', 'approx'])
+
     def test_no_route_match_is_left_for_user(self):
         self.quote([('Aaa', 2, 'Aaa', []), ('Bbb', 2, 'Bbb', [])])
-        for route in ('Aaa:3,Bbb:2', 'Bbb:2,Aaa:2', 'Ccc:2,Ddd:2'):  # nights differ / order differs / unknown pair
+        for route in ('Bbb:2,Aaa:2', 'Ccc:2,Ddd:2'):  # order differs / unknown pair
             days = self.suggest(route)
             self.assertTrue(all(d['mode'] == 'none' and d['manual'] and not d['services'] for d in days), route)
 

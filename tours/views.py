@@ -2964,7 +2964,8 @@ def edit_invoice(request, invoice_id):
                 return val.strftime('%Y-%m-%d') if hasattr(val, 'strftime') else str(val or '')
 
             arr = (saved['arrival_date'].strftime('%Y-%m-%d') if saved['arrival_date'] else '') or _pkg_date_str('arrival_date')
-            dep = (saved['departure_date'].strftime('%Y-%m-%d') if saved['departure_date'] else '') or _pkg_date_str('departure_date')
+            # Only hotels have a departure; positional fallback on a service would pick up another row's date
+            dep = (saved['departure_date'].strftime('%Y-%m-%d') if saved['departure_date'] else '') or (_pkg_date_str('departure_date') if inv.item_type == InvoiceItem.ITEM_TYPE_HOTEL and pkg and pkg.get('is_hotel') else '')
 
             grouped_items.append({
                 'arrival_date':    arr,
@@ -3142,7 +3143,7 @@ def invoice_detail(request, invoice_id):
                 entry['extra_bed_price'] = saved['extra_bed_price'] if saved['extra_bed_price'] is not None else (gi.get('extra_bed_price', 0) if gi else 0)
                 entry['promotion'] = saved['promotion'] or (gi.get('promotion', '') if gi else '')
                 entry['arrival_date'] = saved['arrival_date'] or (gi.get('arrival_date') if gi else None)
-                entry['departure_date'] = saved['departure_date'] or (gi.get('departure_date') if gi else None)
+                entry['departure_date'] = saved['departure_date'] or (gi.get('departure_date') if gi and gi.get('is_hotel') else None)
                 # Derive actual cost per night from the expense amount for display in Description column
                 rc = int(entry['room_count'] or 1)
                 nt = int(entry['nights'] or 1)
@@ -3160,7 +3161,7 @@ def invoice_detail(request, invoice_id):
         gi = grouped_items[i] if i < len(grouped_items) else None
 
         arrival   = saved['arrival_date']   or (gi.get('arrival_date')   if gi else None)
-        departure = saved['departure_date'] or (gi.get('departure_date') if gi else None)
+        departure = saved['departure_date'] or (gi.get('departure_date') if gi and item.item_type == InvoiceItem.ITEM_TYPE_HOTEL and gi.get('is_hotel') else None)
         nights      = saved['nights']          or (str(gi.get('nights', ''))      if gi else '')
         room_price  = saved['room_price']      if saved['room_price']      is not None else (gi.get('room_price', 0)      if gi else 0)
         room_count  = saved['room_count']      if saved['room_count']      is not None else (gi.get('room_count', 1)      if gi else 1)
@@ -3250,7 +3251,7 @@ def invoice_pdf(request, invoice_id):
         gi = grouped_items[i] if i < len(grouped_items) else None
 
         arrival   = saved['arrival_date']   or (gi.get('arrival_date')   if gi else None)
-        departure = saved['departure_date'] or (gi.get('departure_date') if gi else None)
+        departure = saved['departure_date'] or (gi.get('departure_date') if gi and item.item_type == InvoiceItem.ITEM_TYPE_HOTEL and gi.get('is_hotel') else None)
         nights      = saved['nights']          or (str(gi.get('nights', ''))      if gi else '')
         room_price  = saved['room_price']      if saved['room_price']      is not None else (gi.get('room_price', 0)      if gi else 0)
         room_count  = saved['room_count']      if saved['room_count']      is not None else (gi.get('room_count', 1)      if gi else 1)

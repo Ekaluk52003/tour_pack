@@ -8,11 +8,13 @@
             <div class="flex flex-wrap gap-2 justify-between items-center mb-2">
                 <h1 class="text-3xl font-bold">{{ package.name }}</h1>
                 <div class="flex gap-2 items-center">
+                    {% if user.is_superuser or is_owner %}
                     <a href="{% url 'create_invoice' package_reference=package.package_reference %}" title="Create Invoice" aria-label="Create Invoice" class="flex gap-2 items-center px-4 py-2 text-sm font-semibold text-blue-600 bg-white rounded-lg transition duration-300 hover:bg-gray-100 dark:bg-gray-200 dark:hover:bg-gray-300">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm1 13h-4v-2h4v2zm0-4h-4V8h4v3zm-1-3V3.5L18.5 9H14z"/>
                         </svg>
                     </a>
+                    {% endif %}
                     <a href="{% url 'export_tourday_excel' pk=package.id %}" title="Export Excel" aria-label="Export Excel" class="flex gap-2 items-center px-4 py-2 text-sm font-semibold text-blue-600 bg-white rounded-lg transition duration-300 hover:bg-gray-100 dark:bg-gray-200 dark:hover:bg-gray-300">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2l5 5h-5V4zM8.5 13h1.5v1.5H8.5V13zm0 3h1.5v1.5H8.5V16zm3-3H13v1.5h-1.5V13zm0 3H13v1.5h-1.5V16zm3-3h1.5v1.5H14.5V13zm0 3h1.5v1.5H14.5V16z"/>
@@ -345,9 +347,11 @@
     </div>
 
     <div class="flex flex-col mt-8 space-y-4 md:flex-row md:space-x-4 md:space-y-0">
+        {% if user.is_superuser or is_owner or package.prepare_by_user_id == user.id %}
         <a href="{% url 'tour_package_edit' package.package_reference %}" class="px-6 py-3 font-semibold text-center text-white bg-blue-500 rounded-lg transition duration-300 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700">
           Edit Package
         </a>
+        {% endif %}
         <a href="{% url 'tour_package_pdf' package.id %}" class="px-6 py-3 font-semibold text-center text-white bg-green-500 rounded-lg transition duration-300 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-700" target="_blank">
           Print PDF
         </a>
@@ -362,6 +366,7 @@
             Duplicate Package
         </a>
         {% endif %}
+        {% if user.is_superuser or is_owner %}
         <a href="{% url 'create_invoice' package.package_reference %}" class="px-6 py-3 font-semibold text-center text-white bg-indigo-500 rounded-lg transition duration-300 hover:bg-indigo-600 dark:bg-indigo-600 dark:hover:bg-indigo-700">
             Generate Invoice
         </a>
@@ -392,13 +397,17 @@
             </span>
           </button>
         </form>
+        {% endif %}
     </div>
 
+    {% if user.is_superuser or is_owner %}
     <div id="email_sent" class="mt-2 text-green-600 dark:text-green-400" x-merge="prepend" ></div>
+    {% endif %}
 
 </div>
 
 <!-- Floating Action Button for Editing -->
+{% if user.is_superuser or is_owner or package.prepare_by_user_id == user.id %}
 <a href="{% url 'tour_package_edit' package.package_reference %}"
    class="fixed right-8 bottom-8 z-50 p-4 text-white bg-blue-600 rounded-full shadow-lg transition-transform duration-300 transform hover:bg-blue-700 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus:ring-blue-800"
    title="Edit Package">
@@ -406,5 +415,6 @@
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
     </svg>
 </a>
+{% endif %}
 
 {% endblock %}

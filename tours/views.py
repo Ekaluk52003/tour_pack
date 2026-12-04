@@ -22,6 +22,8 @@ from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 import traceback
+from functools import wraps
+from django.core.exceptions import PermissionDenied
 from decimal import Decimal, InvalidOperation
 import json
 import logging
@@ -99,6 +101,14 @@ def calculate_totals(package):
     return service_grand_total, hotel_grand_total, grand_total, total_discount, total_extra_cost
 
 
+def superuser_or_owner_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if request.user.is_superuser or request.user.groups.filter(name='owner').exists():
+            return view_func(request, *args, **kwargs)
+        raise PermissionDenied
+    return _wrapped
+
 @login_required
 @require_http_methods(["POST"])
 def save_tour_package(request, package_reference=None):
@@ -108,6 +118,8 @@ def save_tour_package(request, package_reference=None):
             # Determine if it's a new package or an update
             if package_reference:
                 package = get_object_or_404(TourPackageQuote, package_reference=package_reference)
+                if not can_modify_package(request.user, package):
+                    return JsonResponse({'status': 'error', 'message': 'You can only edit quotes you prepared'}, status=403)
                 is_new = False
             else:
                 # Check if user can create packages (superuser or assistance group)
@@ -120,7 +132,7 @@ def save_tour_package(request, package_reference=None):
                     return JsonResponse({'status': 'error', 'message': 'You do not have permission to create new packages'}, status=403)
 
             # Check if user can edit basic fields (superuser or assistance group)
-            can_edit = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
+            can_edit = request.user.is_superuser or request.user.groups.filter(name__in=['assistance', 'owner']).exists()
             if can_edit:
                 # Users with edit permissions can edit basic fields
                 package.name = data['name']
@@ -253,7 +265,7 @@ def _build_alternative_hotels_with_total(alternative_hotels):
 
 @login_required
 def tour_package_pdf(request, pk):
-    package = get_object_or_404(TourPackageQuote, pk=pk)
+    package = get_object_or_404(visible_packages(request.user), pk=pk)
 
     # Define the image path based on your project structure
     logo_data_uri = None
@@ -367,7 +379,7 @@ def tour_package_pdf(request, pk):
 
 @login_required
 def tour_package_pdf_no_cost(request, pk):
-    package = get_object_or_404(TourPackageQuote, pk=pk)
+    package = get_object_or_404(visible_packages(request.user), pk=pk)
 
     # Define the image path based on your project structure
     logo_data_uri = None
@@ -468,10 +480,11 @@ def tour_package_pdf_no_cost(request, pk):
 
 
 @login_required
+@superuser_or_owner_required
 @require_http_methods(["POST"])
 def send_tour_package_email(request, pk):
     try:
-        package = get_object_or_404(TourPackageQuote, pk=pk)
+        package = get_object_or_404(visible_packages(request.user), pk=pk)
 
         # Define the image path based on your project structure
         logo_data_uri = None
@@ -607,7 +620,7 @@ def send_tour_package_email(request, pk):
 
 @login_required
 def tour_package_detail(request, package_reference):
-    package = get_object_or_404(TourPackageQuote, package_reference=package_reference)
+    package = get_object_or_404(visible_packages(request.user), package_reference=package_reference)
 
     # Calculate total costs for hotels
     hotel_costs_with_total = []
@@ -675,9 +688,24 @@ def tour_package_detail(request, package_reference):
     return render(request, 'tour_quote/tour_package_detail.html', context)
 
 
+
+def visible_packages(user):
+    """Quotes a user may see: all for superusers/owners, otherwise only their own."""
+    qs = TourPackageQuote.objects.all()
+    if user.is_superuser or user.groups.filter(name='owner').exists():
+        return qs
+    return qs.filter(prepare_by_user=user)
+
+
+def can_modify_package(user, package):
+    """Only the quote's preparer, owners and superusers may change it."""
+    return (user.is_superuser or package.prepare_by_user_id == user.id
+            or user.groups.filter(name='owner').exists())
+
+
 @login_required
 def tour_package_edit(request, package_reference):
-    package = get_object_or_404(TourPackageQuote, package_reference=package_reference)
+    package = get_object_or_404(visible_packages(request.user), package_reference=package_reference)
     cities = City.objects.all()
     guide_services = list(GuideService.objects.values('id', 'name', 'price'))
     all_hotels = list(Hotel.objects.values('id', 'name', 'city__name'))
@@ -753,7 +781,7 @@ def tour_package_edit(request, package_reference):
     # Check if user should see commission info (not in assistance group)
     show_commission = not request.user.groups.filter(name='assistance').exists()
     # Check if user can edit (superuser or assistance group)
-    can_edit = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
+    can_edit = request.user.is_superuser or request.user.groups.filter(name__in=['assistance', 'owner']).exists()
 
     context = {
         'package': package,
@@ -860,12 +888,13 @@ def tour_packages(request):
     query = request.GET.get('q', '')  # Get the search query
 
     # Filter packages based on search query
+    base = visible_packages(request.user)
     if query:
-        packages = TourPackageQuote.objects.filter(name__icontains=query) | TourPackageQuote.objects.filter(
-            customer_name__icontains=query) | TourPackageQuote.objects.filter(package_reference__icontains=query) | TourPackageQuote.objects.filter(
-            prepare_by_user__username__icontains=query) | TourPackageQuote.objects.filter(connection_ref__icontains=query)
+        packages = base.filter(
+            Q(name__icontains=query) | Q(customer_name__icontains=query) | Q(package_reference__icontains=query)
+            | Q(prepare_by_user__username__icontains=query) | Q(connection_ref__icontains=query))
     else:
-        packages = TourPackageQuote.objects.all()
+        packages = base
 
     # Pagination: Show 10 packages per page
 
@@ -1391,7 +1420,7 @@ def export_tour_package_json(request, pk):
     is included in a clean, nested format.
     """
     # Retrieve the specific tour package or return a 404 error if not found
-    tour_package = get_object_or_404(TourPackageQuote, pk=pk)
+    tour_package = get_object_or_404(visible_packages(request.user), pk=pk)
 
     # Manually build the dictionary with all the required data
     package_data = {
@@ -1586,7 +1615,7 @@ def export_tourday_excel(request, pk):
     from datetime import timedelta
     import re
 
-    package = get_object_or_404(TourPackageQuote, pk=pk)
+    package = get_object_or_404(visible_packages(request.user), pk=pk)
 
     # Define Office 2013-2022 Theme XML
     OFFICE_THEME_XML = """
@@ -2230,17 +2259,7 @@ def export_tourday_excel(request, pk):
 # Invoice & Supplier Expense views
 # ──────────────────────────────────────────────────────────────
 
-from functools import wraps
-from django.core.exceptions import PermissionDenied
 
-
-def superuser_or_owner_required(view_func):
-    @wraps(view_func)
-    def _wrapped(request, *args, **kwargs):
-        if request.user.is_superuser or request.user.groups.filter(name='owner').exists():
-            return view_func(request, *args, **kwargs)
-        raise PermissionDenied
-    return _wrapped
 
 def get_grouped_tour_data(package):
     """
@@ -2720,6 +2739,7 @@ def _parse_item_meta(description):
 
 
 @login_required
+@superuser_or_owner_required
 def invoice_service_search(request):
     q = request.GET.get('q', '').strip()
     tour_pack_type_id = request.GET.get('tour_pack_type')

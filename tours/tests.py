@@ -12,7 +12,7 @@ class SuggestTourQuoteTest(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.user = User.objects.create_user('tester')
+        cls.user = User.objects.create_superuser('tester', password='x')  # suggest is superuser-only
         cls.pack = TourPackType.objects.create(name='Standard')
         cls.cities = {n: City.objects.create(name=n) for n in ('Aaa', 'Bbb', 'Ccc', 'Ddd')}
         cls.hotels = {n: Hotel.objects.create(name=f'Hotel {n}', city=c) for n, c in cls.cities.items()}
@@ -201,11 +201,13 @@ class QuoteDetailInvoiceLinksTest(TestCase):
     def test_invoice_links_only_for_superuser_or_owner(self):
         from django.urls import reverse
         from .models import Invoice
+        staff = User.objects.create_user('staff')
         q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='9002',
-                                            tour_pack_type=TourPackType.objects.create(name='Std'))
+                                            tour_pack_type=TourPackType.objects.create(name='Std'),
+                                            prepare_by_user=staff)
         inv = Invoice.objects.create(tour_package=q)
         url, link = reverse('tour_package_detail', args=['9002']), reverse('invoice_detail', args=[inv.id])
-        self.client.force_login(User.objects.create_user('staff'))
+        self.client.force_login(staff)
         self.assertNotContains(self.client.get(url), link)
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         self.assertContains(self.client.get(url), link)
@@ -215,9 +217,9 @@ class TourPackagesInvoiceColumnTest(TestCase):
     def test_invoice_column_only_for_superuser_or_owner(self):
         from django.contrib.auth.models import Group
         from .models import Invoice
-        q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='9003')
-        inv = Invoice.objects.create(tour_package=q)
         staff = User.objects.create_user('staff')
+        q = TourPackageQuote.objects.create(name='q', customer_name='c', package_reference='9003', prepare_by_user=staff)
+        inv = Invoice.objects.create(tour_package=q)
         self.client.force_login(staff)
         self.assertNotContains(self.client.get('/'), inv.invoice_number)
         staff.groups.add(Group.objects.create(name='owner'))
@@ -242,3 +244,72 @@ class QuoteAnalysisTest(TestCase):
         self.assertEqual(self.client.get('/quote-analysis/').status_code, 403)
         user.groups.add(Group.objects.create(name='owner'))
         self.assertEqual(self.client.get('/quote-analysis/').status_code, 200)
+
+
+class QuoteAccessTest(TestCase):
+    """Staff see/edit only their own quotes; owners and superusers see/edit all; email + invoices are owner/superuser only."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import Group
+        cls.mine_user = User.objects.create_user('mine', password='x')
+        cls.other = User.objects.create_user('other', password='x')
+        cls.owner = User.objects.create_user('boss', password='x')
+        cls.owner.groups.add(Group.objects.create(name='owner'))
+        cls.admin = User.objects.create_superuser('admin', password='x')
+        pack = TourPackType.objects.create(name='Std')
+        cls.mine = TourPackageQuote.objects.create(name='MineQ', customer_name='c', package_reference='7001',
+                                                   tour_pack_type=pack, prepare_by_user=cls.mine_user)
+        cls.theirs = TourPackageQuote.objects.create(name='TheirsQ', customer_name='c', package_reference='7002',
+                                                     tour_pack_type=pack, prepare_by_user=cls.other)
+
+    def get(self, user, url):
+        self.client.force_login(user)
+        return self.client.get(url)
+
+    def test_list_shows_only_own_quotes_for_staff(self):
+        r = self.get(self.mine_user, '/')
+        self.assertContains(r, 'MineQ')
+        self.assertNotContains(r, 'TheirsQ')
+
+    def test_owner_and_superuser_see_all_quotes(self):
+        for u in (self.owner, self.admin):
+            r = self.get(u, '/')
+            self.assertContains(r, 'MineQ')
+            self.assertContains(r, 'TheirsQ')
+
+    def test_staff_blocked_from_other_quote_pages(self):
+        q = self.theirs
+        for url in (f'/{q.package_reference}/', f'/{q.package_reference}/edit/', f'/tour-package/{q.id}/pdf/',
+                    f'/tour-package/{q.id}/pdf-no-cost/', f'/tour-package/{q.id}/export-json/',
+                    f'/tour-package/{q.id}/export-excel/'):
+            self.assertEqual(self.get(self.mine_user, url).status_code, 404, url)
+        self.assertEqual(self.get(self.mine_user, f'/{self.mine.package_reference}/').status_code, 200)
+
+    def test_owner_and_superuser_open_and_edit_any_quote(self):
+        for u in (self.owner, self.admin):
+            self.assertEqual(self.get(u, f'/{self.theirs.package_reference}/').status_code, 200)
+            self.assertEqual(self.get(u, f'/{self.theirs.package_reference}/edit/').status_code, 200)
+
+    def test_save_other_users_quote_is_forbidden_for_staff(self):
+        self.client.force_login(self.mine_user)
+        r = self.client.post(f'/save-tour-package/{self.theirs.package_reference}/', data='{}', content_type='application/json')
+        self.assertEqual(r.status_code, 403)
+
+    def test_email_only_owner_or_superuser(self):
+        url = f'/tour-package/{self.mine.id}/send-email/'
+        self.client.force_login(self.mine_user)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertNotContains(self.client.get(f'/{self.mine.package_reference}/'), 'email-form')
+        self.client.force_login(self.owner)
+        self.assertNotEqual(self.client.post(url).status_code, 403)
+        self.assertContains(self.client.get(f'/{self.mine.package_reference}/'), 'email-form')
+
+    def test_invoice_actions_hidden_and_blocked_for_staff(self):
+        create = f'/invoices/{self.mine.package_reference}/create/'
+        self.client.force_login(self.mine_user)
+        self.assertNotContains(self.client.get(f'/{self.mine.package_reference}/'), create)
+        for url in (create, '/invoices/', '/invoices/service-search/?q=a&tour_pack_type=1'):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(f'/{self.mine.package_reference}/'), create)

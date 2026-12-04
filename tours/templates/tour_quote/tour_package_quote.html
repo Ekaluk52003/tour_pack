@@ -89,8 +89,10 @@
   >Apply Predefined Quote</button>
 
 
+  {% if request.user.is_superuser %}
   <button @click="suggestOpen = true" class="px-4 py-2 mt-4 ml-2 text-white bg-emerald-500 rounded md:mt-0 hover:bg-emerald-600">Suggest from past quotes</button>
   <a href="{% url 'route_suggest_guide' %}" target="_blank" class="px-4 py-2 mt-4 ml-2 text-emerald-600 rounded border border-emerald-500 md:mt-0 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-gray-700">How it works</a>
+  {% endif %}
   <div x-show="suggestOpen" x-cloak class="flex fixed inset-0 z-50 justify-center items-center bg-black/50" @keydown.escape.window="suggestOpen = false">
     <div class="p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-lg shadow-xl dark:bg-gray-800" @click.outside="suggestOpen = false; suggestPreview = null">
       <h3 class="mb-1 text-lg font-semibold dark:text-white">Suggest from past quotes</h3>

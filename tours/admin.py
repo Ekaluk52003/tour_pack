@@ -942,3 +942,24 @@ class InvoiceReferenceIDAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
+
+
+@admin.action(description="Impersonate selected user (pick one)")
+def impersonate(modeladmin, request, queryset):
+    if queryset.count() != 1 or not request.user.is_superuser:
+        modeladmin.message_user(request, "Select exactly one user.", messages.ERROR)
+        return
+    # Action POSTs to the changelist, so render a tiny confirm form that POSTs to the impersonate view.
+    return render(request, 'admin/impersonate_confirm.html', {'target': queryset.first()})
+
+
+class ImpersonateUserAdmin(UserAdmin):
+    actions = [impersonate]
+
+
+admin.site.unregister(get_user_model())
+admin.site.register(get_user_model(), ImpersonateUserAdmin)

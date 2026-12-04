@@ -885,6 +885,8 @@ def tour_packages(request):
 @login_required
 @require_http_methods(["GET"])
 def suggest_tour_quote(request):
+    if not request.user.is_superuser:
+        return JsonResponse({'error': 'Forbidden'}, status=403)
     """Suggest days/hotels/services for route "Bangkok:3,Chiang Mai:4,Phuket:4" by copying whole
     blocks from past quotes. Each leg (two adjacent stops) is looked up in past quotes with the same
     cities and nights; the most common identical pattern wins (newest on a tie) and is copied as is.
@@ -3644,3 +3646,36 @@ def quote_analysis(request):
         'month_rows': month_rows,
     }
     return render(request, 'tour_quote/quote_analysis.html', context)
+
+
+@login_required
+def impersonate_users(request):
+    from django.contrib.auth import get_user_model
+    if not request.user.is_superuser:
+        return HttpResponse(status=403)
+    users = get_user_model().objects.filter(is_active=True).exclude(pk=request.user.pk).prefetch_related('groups').order_by('username')
+    return render(request, 'tour_quote/impersonate_users.html', {'users': users})
+
+
+@login_required
+@require_http_methods(["POST"])
+def impersonate_start(request, user_id):
+    from django.contrib.auth import get_user_model, login
+    if not request.user.is_superuser:
+        return HttpResponse(status=403)
+    target = get_object_or_404(get_user_model(), pk=user_id, is_active=True)
+    admin_id = request.user.pk
+    login(request, target, backend='django.contrib.auth.backends.ModelBackend')
+    request.session['impersonator_id'] = admin_id  # set after login(), which rotates the session
+    return redirect('tour_packages')
+
+
+@require_http_methods(["POST"])
+def impersonate_stop(request):
+    from django.contrib.auth import get_user_model, login
+    admin_id = request.session.get('impersonator_id')
+    admin_user = get_user_model().objects.filter(pk=admin_id, is_superuser=True, is_active=True).first()
+    if not admin_user:
+        return redirect('tour_packages')
+    login(request, admin_user, backend='django.contrib.auth.backends.ModelBackend')
+    return redirect('tour_packages')

@@ -2,8 +2,9 @@ def user_group_flags(request):
     if request.user.is_authenticated:
         return {
             'is_owner': request.user.groups.filter(name='owner').exists(),
+            'impersonating': 'impersonator_id' in request.session,
         }
-    return {'is_owner': False}
+    return {'is_owner': False, 'impersonating': False}
 
 
 _asset_version = None

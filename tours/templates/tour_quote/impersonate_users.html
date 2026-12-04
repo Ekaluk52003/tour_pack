@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .imp-wrap{max-width:56rem;margin:0 auto}
+  .imp-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+  .imp-card{display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.05);transition:box-shadow .15s,border-color .15s}
+  .imp-card:hover{border-color:#6366f1;box-shadow:0 4px 12px rgba(99,102,241,.2)}
+  .imp-av{flex:none;width:42px;height:42px;border-radius:9999px;background:#6366f1;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;text-transform:uppercase}
+  .imp-info{flex:1;min-width:0}
+  .imp-name{font-weight:600;color:#111827}
+  .imp-sub{font-size:12px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .imp-badge{display:inline-block;margin-left:4px;padding:0 6px;font-size:11px;border-radius:9999px;background:#e0e7ff;color:#3730a3}
+  .imp-btn{flex:none;padding:6px 14px;font-size:13px;font-weight:600;color:#fff;background:#4f46e5;border-radius:8px}
+  .imp-btn:hover{background:#4338ca}
+  .imp-search{width:100%;padding:10px 14px;margin-bottom:16px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#111827}
+  .dark .imp-card{background:#1f2937;border-color:#374151}
+  .dark .imp-name{color:#f3f4f6}
+  .dark .imp-sub{color:#9ca3af}
+  .dark .imp-search{background:#1f2937;border-color:#374151;color:#f3f4f6}
+  .dark .imp-badge{background:#312e81;color:#c7d2fe}
+</style>
+
+<div class="imp-wrap" x-data="{ q: '' }">
+  <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Impersonate user</h1>
+  <p class="mt-1 mb-5 text-sm text-gray-500 dark:text-gray-400">Sign in as another user to see exactly what they see. Use the “Stop” pill at the bottom of the screen to return.</p>
+
+  <input type="search" x-model="q" placeholder="Search users…" class="imp-search">
+
+  <div class="imp-grid">
+    {% for u in users %}
+    <form method="post" action="{% url 'impersonate_start' u.pk %}" class="imp-card"
+          x-show="'{{ u.username|escapejs }} {{ u.get_full_name|escapejs }}{% for g in u.groups.all %} {{ g.name|escapejs }}{% endfor %}'.toLowerCase().includes(q.toLowerCase())">
+      {% csrf_token %}
+      <div class="imp-av">{{ u.username|slice:":1" }}</div>
+      <div class="imp-info">
+        <div class="imp-name">{{ u.username }}{% if u.is_superuser %}<span class="imp-badge">superuser</span>{% endif %}{% for g in u.groups.all %}<span class="imp-badge">{{ g.name }}</span>{% endfor %}</div>
+        <div class="imp-sub">{{ u.get_full_name|default:u.email|default:"—" }}</div>
+      </div>
+      <button type="submit" class="imp-btn">Take control</button>
+    </form>
+    {% empty %}
+    <p class="text-gray-500">No other active users.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

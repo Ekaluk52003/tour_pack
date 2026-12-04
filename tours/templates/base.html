@@ -119,6 +119,11 @@
                 class="px-3 py-2 text-sm font-medium transition-colors duration-200 hover:bg-blue-800 dark:hover:bg-gray-700"
                 >Admin</a
               >
+              <a
+                href="{% url 'impersonate_users' %}"
+                class="px-3 py-2 text-sm font-medium transition-colors duration-200 hover:bg-blue-800 dark:hover:bg-gray-700"
+                >Impersonate</a
+              >
               {% endif %} {% if user.is_authenticated %}
               <span class="px-3 py-2 text-sm font-medium"
                 >Welcome, {{ user.username }}</span
@@ -277,6 +282,11 @@
             class="block px-3 py-2 text-base font-medium transition-colors duration-200 hover:bg-blue-800 dark:hover:bg-gray-700"
             >Admin</a
           >
+          <a
+            href="{% url 'impersonate_users' %}"
+            class="block px-3 py-2 text-base font-medium transition-colors duration-200 hover:bg-blue-800 dark:hover:bg-gray-700"
+            >Impersonate</a
+          >
 
           {% endif %} {% if user.is_authenticated %}
           <span class="block px-3 py-2 text-base font-medium"
@@ -323,6 +333,14 @@
       class="fixed top-4 left-1/2 z-50 transform -translate-x-1/2"
     ></div>
 
+    {% if impersonating %}
+    <form method="post" action="{% url 'impersonate_stop' %}"
+      style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:#1e293b;color:#fff;font-size:14px;border-radius:9999px;box-shadow:0 4px 14px rgba(0,0,0,.35)">
+      {% csrf_token %}
+      <span>Viewing as <b>{{ user.username }}</b></span>
+      <button type="submit" style="padding:4px 14px;background:#f59e0b;color:#111;font-weight:600;border-radius:9999px">Stop</button>
+    </form>
+    {% endif %}
     <main
       class="flex-grow px-4 py-8 mx-auto max-w-9xl sm:px-6 lg:px-8"
       id="page"

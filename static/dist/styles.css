@@ -13780,6 +13780,14 @@ video {
     grid-column: span 8 / span 8;
   }
 
+  .md\:float-right {
+    float: right;
+  }
+
+  .md\:clear-right {
+    clear: right;
+  }
+
   .md\:ml-0 {
     margin-left: 0px;
   }

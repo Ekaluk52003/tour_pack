@@ -71,8 +71,8 @@
                     {% if user.is_superuser or is_owner %}
                     <td class="px-6 py-4">
                         {% for inv in package.invoices.all %}
-                        <a href="{% url 'invoice_detail' inv.id %}" title="{{ inv.status }}"
-                           class="block whitespace-nowrap hover:underline {% if inv.status == 'Cancelled' %}text-gray-400 line-through{% else %}text-blue-600 dark:text-blue-400{% endif %}">{{ inv.invoice_number }}</a>
+                        <a href="{% url 'invoice_detail' inv.id %}" title="{{ inv.invoice_number }} ({{ inv.status }})"
+                           class="mr-1 font-semibold whitespace-nowrap hover:underline {% if inv.status == 'Cancelled' %}text-gray-400 line-through{% else %}text-blue-600 dark:text-blue-400{% endif %}">$</a>
                         {% empty %}
                         <span class="text-gray-400">-</span>
                         {% endfor %}

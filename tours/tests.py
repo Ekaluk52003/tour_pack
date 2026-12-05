@@ -247,7 +247,7 @@ class QuoteAnalysisTest(TestCase):
 
 
 class QuoteAccessTest(TestCase):
-    """Staff see/edit only their own quotes; owners and superusers see/edit all; email + invoices are owner/superuser only."""
+    """All see every quote; only the preparer (not owner group) or a superuser edits; email + invoices are owner/superuser only."""
 
     @classmethod
     def setUpTestData(cls):
@@ -267,34 +267,38 @@ class QuoteAccessTest(TestCase):
         self.client.force_login(user)
         return self.client.get(url)
 
-    def test_list_shows_only_own_quotes_for_staff(self):
-        r = self.get(self.mine_user, '/')
-        self.assertContains(r, 'MineQ')
-        self.assertNotContains(r, 'TheirsQ')
-
-    def test_owner_and_superuser_see_all_quotes(self):
-        for u in (self.owner, self.admin):
+    def test_everyone_can_view_all_quotes(self):
+        for u in (self.mine_user, self.owner, self.admin):
             r = self.get(u, '/')
             self.assertContains(r, 'MineQ')
             self.assertContains(r, 'TheirsQ')
-
-    def test_staff_blocked_from_other_quote_pages(self):
-        q = self.theirs
-        for url in (f'/{q.package_reference}/', f'/{q.package_reference}/edit/', f'/tour-package/{q.id}/pdf/',
-                    f'/tour-package/{q.id}/pdf-no-cost/', f'/tour-package/{q.id}/export-json/',
-                    f'/tour-package/{q.id}/export-excel/'):
-            self.assertEqual(self.get(self.mine_user, url).status_code, 404, url)
-        self.assertEqual(self.get(self.mine_user, f'/{self.mine.package_reference}/').status_code, 200)
-
-    def test_owner_and_superuser_open_and_edit_any_quote(self):
-        for u in (self.owner, self.admin):
             self.assertEqual(self.get(u, f'/{self.theirs.package_reference}/').status_code, 200)
-            self.assertEqual(self.get(u, f'/{self.theirs.package_reference}/edit/').status_code, 200)
 
-    def test_save_other_users_quote_is_forbidden_for_staff(self):
-        self.client.force_login(self.mine_user)
+    def test_staff_edits_only_own_quote(self):
+        self.assertEqual(self.get(self.mine_user, f'/{self.mine.package_reference}/edit/').status_code, 200)
+        r = self.get(self.mine_user, f'/{self.theirs.package_reference}/edit/')
+        self.assertEqual(r.status_code, 302)
         r = self.client.post(f'/save-tour-package/{self.theirs.package_reference}/', data='{}', content_type='application/json')
         self.assertEqual(r.status_code, 403)
+
+    def test_superuser_edits_any_quote(self):
+        self.assertEqual(self.get(self.admin, f'/{self.theirs.package_reference}/edit/').status_code, 200)
+
+    def test_owner_group_cannot_edit_even_own_quote(self):
+        mine_as_owner = TourPackageQuote.objects.create(name='OwnerQ', customer_name='c', package_reference='7003',
+                                                        prepare_by_user=self.owner)
+        for ref in (mine_as_owner.package_reference, self.theirs.package_reference):
+            self.assertEqual(self.get(self.owner, f'/{ref}/edit/').status_code, 302)
+            r = self.client.post(f'/save-tour-package/{ref}/', data='{}', content_type='application/json')
+            self.assertEqual(r.status_code, 403)
+        r = self.client.post('/save-tour-package/', data='{}', content_type='application/json')
+        self.assertEqual(r.status_code, 403)  # cannot submit a new quote either
+
+    def test_edit_buttons_hidden_for_those_who_cannot_edit(self):
+        edit = f'/{self.theirs.package_reference}/edit/'
+        self.assertNotContains(self.get(self.mine_user, '/'), edit)
+        self.assertNotContains(self.get(self.owner, f'/{self.theirs.package_reference}/'), edit)
+        self.assertContains(self.get(self.admin, '/'), edit)
 
     def test_email_only_owner_or_superuser(self):
         url = f'/tour-package/{self.mine.id}/send-email/'

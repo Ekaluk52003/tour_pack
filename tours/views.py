@@ -123,7 +123,8 @@ def save_tour_package(request, package_reference=None):
                 is_new = False
             else:
                 # Check if user can create packages (superuser or assistance group)
-                can_create = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
+                can_create = request.user.is_superuser or (
+                    request.user.groups.filter(name='assistance').exists() and not request.user.groups.filter(name='owner').exists())
                 if can_create:
                     package = TourPackageQuote()
                     package.prepare_by_user = request.user
@@ -132,7 +133,7 @@ def save_tour_package(request, package_reference=None):
                     return JsonResponse({'status': 'error', 'message': 'You do not have permission to create new packages'}, status=403)
 
             # Check if user can edit basic fields (superuser or assistance group)
-            can_edit = request.user.is_superuser or request.user.groups.filter(name__in=['assistance', 'owner']).exists()
+            can_edit = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
             if can_edit:
                 # Users with edit permissions can edit basic fields
                 package.name = data['name']
@@ -265,7 +266,7 @@ def _build_alternative_hotels_with_total(alternative_hotels):
 
 @login_required
 def tour_package_pdf(request, pk):
-    package = get_object_or_404(visible_packages(request.user), pk=pk)
+    package = get_object_or_404(TourPackageQuote, pk=pk)
 
     # Define the image path based on your project structure
     logo_data_uri = None
@@ -379,7 +380,7 @@ def tour_package_pdf(request, pk):
 
 @login_required
 def tour_package_pdf_no_cost(request, pk):
-    package = get_object_or_404(visible_packages(request.user), pk=pk)
+    package = get_object_or_404(TourPackageQuote, pk=pk)
 
     # Define the image path based on your project structure
     logo_data_uri = None
@@ -484,7 +485,7 @@ def tour_package_pdf_no_cost(request, pk):
 @require_http_methods(["POST"])
 def send_tour_package_email(request, pk):
     try:
-        package = get_object_or_404(visible_packages(request.user), pk=pk)
+        package = get_object_or_404(TourPackageQuote, pk=pk)
 
         # Define the image path based on your project structure
         logo_data_uri = None
@@ -620,7 +621,7 @@ def send_tour_package_email(request, pk):
 
 @login_required
 def tour_package_detail(request, package_reference):
-    package = get_object_or_404(visible_packages(request.user), package_reference=package_reference)
+    package = get_object_or_404(TourPackageQuote, package_reference=package_reference)
 
     # Calculate total costs for hotels
     hotel_costs_with_total = []
@@ -689,23 +690,19 @@ def tour_package_detail(request, package_reference):
 
 
 
-def visible_packages(user):
-    """Quotes a user may see: all for superusers/owners, otherwise only their own."""
-    qs = TourPackageQuote.objects.all()
-    if user.is_superuser or user.groups.filter(name='owner').exists():
-        return qs
-    return qs.filter(prepare_by_user=user)
-
-
 def can_modify_package(user, package):
-    """Only the quote's preparer, owners and superusers may change it."""
-    return (user.is_superuser or package.prepare_by_user_id == user.id
-            or user.groups.filter(name='owner').exists())
+    """Superusers edit any quote; others only their own. The owner group is read-only."""
+    if user.is_superuser:
+        return True
+    return package.prepare_by_user_id == user.id and not user.groups.filter(name='owner').exists()
 
 
 @login_required
 def tour_package_edit(request, package_reference):
-    package = get_object_or_404(visible_packages(request.user), package_reference=package_reference)
+    package = get_object_or_404(TourPackageQuote, package_reference=package_reference)
+    if not can_modify_package(request.user, package):
+        messages.error(request, 'You can only edit quotes you prepared.')
+        return redirect('tour_package_detail', package_reference=package.package_reference)
     cities = City.objects.all()
     guide_services = list(GuideService.objects.values('id', 'name', 'price'))
     all_hotels = list(Hotel.objects.values('id', 'name', 'city__name'))
@@ -781,7 +778,7 @@ def tour_package_edit(request, package_reference):
     # Check if user should see commission info (not in assistance group)
     show_commission = not request.user.groups.filter(name='assistance').exists()
     # Check if user can edit (superuser or assistance group)
-    can_edit = request.user.is_superuser or request.user.groups.filter(name__in=['assistance', 'owner']).exists()
+    can_edit = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
 
     context = {
         'package': package,
@@ -888,7 +885,7 @@ def tour_packages(request):
     query = request.GET.get('q', '')  # Get the search query
 
     # Filter packages based on search query
-    base = visible_packages(request.user)
+    base = TourPackageQuote.objects.all()
     if query:
         packages = base.filter(
             Q(name__icontains=query) | Q(customer_name__icontains=query) | Q(package_reference__icontains=query)
@@ -1420,7 +1417,7 @@ def export_tour_package_json(request, pk):
     is included in a clean, nested format.
     """
     # Retrieve the specific tour package or return a 404 error if not found
-    tour_package = get_object_or_404(visible_packages(request.user), pk=pk)
+    tour_package = get_object_or_404(TourPackageQuote, pk=pk)
 
     # Manually build the dictionary with all the required data
     package_data = {
@@ -1615,7 +1612,7 @@ def export_tourday_excel(request, pk):
     from datetime import timedelta
     import re
 
-    package = get_object_or_404(visible_packages(request.user), pk=pk)
+    package = get_object_or_404(TourPackageQuote, pk=pk)
 
     # Define Office 2013-2022 Theme XML
     OFFICE_THEME_XML = """

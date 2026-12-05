@@ -123,8 +123,7 @@ def save_tour_package(request, package_reference=None):
                 is_new = False
             else:
                 # Check if user can create packages (superuser or assistance group)
-                can_create = request.user.is_superuser or (
-                    request.user.groups.filter(name='assistance').exists() and not request.user.groups.filter(name='owner').exists())
+                can_create = can_edit_all_fields(request.user)
                 if can_create:
                     package = TourPackageQuote()
                     package.prepare_by_user = request.user
@@ -133,7 +132,7 @@ def save_tour_package(request, package_reference=None):
                     return JsonResponse({'status': 'error', 'message': 'You do not have permission to create new packages'}, status=403)
 
             # Check if user can edit basic fields (superuser or assistance group)
-            can_edit = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
+            can_edit = can_edit_all_fields(request.user)
             if can_edit:
                 # Users with edit permissions can edit basic fields
                 package.name = data['name']
@@ -691,10 +690,15 @@ def tour_package_detail(request, package_reference):
 
 
 def can_modify_package(user, package):
-    """Superusers edit any quote; others only their own. The owner group is read-only."""
-    if user.is_superuser:
-        return True
-    return package.prepare_by_user_id == user.id and not user.groups.filter(name='owner').exists()
+    """Superusers and owners open any quote; others only their own. Owners may change only the
+    hotel-cost section (see can_edit_all_fields); the full form is superuser/assistance."""
+    return (user.is_superuser or package.prepare_by_user_id == user.id
+            or user.groups.filter(name='owner').exists())
+
+
+def can_edit_all_fields(user):
+    """Basic fields, days and services: superusers and the assistance group."""
+    return user.is_superuser or user.groups.filter(name='assistance').exists()
 
 
 @login_required
@@ -778,7 +782,7 @@ def tour_package_edit(request, package_reference):
     # Check if user should see commission info (not in assistance group)
     show_commission = not request.user.groups.filter(name='assistance').exists()
     # Check if user can edit (superuser or assistance group)
-    can_edit = request.user.is_superuser or request.user.groups.filter(name='assistance').exists()
+    can_edit = can_edit_all_fields(request.user)
 
     context = {
         'package': package,

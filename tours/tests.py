@@ -284,20 +284,25 @@ class QuoteAccessTest(TestCase):
     def test_superuser_edits_any_quote(self):
         self.assertEqual(self.get(self.admin, f'/{self.theirs.package_reference}/edit/').status_code, 200)
 
-    def test_owner_group_cannot_edit_even_own_quote(self):
-        mine_as_owner = TourPackageQuote.objects.create(name='OwnerQ', customer_name='c', package_reference='7003',
-                                                        prepare_by_user=self.owner)
-        for ref in (mine_as_owner.package_reference, self.theirs.package_reference):
-            self.assertEqual(self.get(self.owner, f'/{ref}/edit/').status_code, 302)
-            r = self.client.post(f'/save-tour-package/{ref}/', data='{}', content_type='application/json')
-            self.assertEqual(r.status_code, 403)
+    def test_owner_edits_only_hotel_cost_section_of_any_quote(self):
+        import json
+        self.client.force_login(self.owner)
+        ref = self.theirs.package_reference
+        self.assertEqual(self.client.get(f'/{ref}/edit/').status_code, 200)
+        payload = {'hotelCosts': [{'hotel': 'H', 'price': 5, 'room': 1, 'nights': 1}], 'name': 'HACKED', 'remark_of_hotels': 'note'}
+        r = self.client.post(f'/save-tour-package/{ref}/', data=json.dumps(payload), content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.theirs.refresh_from_db()
+        self.assertEqual(self.theirs.hotel_costs[0]['price'], 5)
+        self.assertEqual(self.theirs.remark_of_hotels, 'note')
+        self.assertEqual(self.theirs.name, 'TheirsQ')  # basic fields stay locked
         r = self.client.post('/save-tour-package/', data='{}', content_type='application/json')
-        self.assertEqual(r.status_code, 403)  # cannot submit a new quote either
+        self.assertEqual(r.status_code, 403)  # owner cannot submit a new quote
 
-    def test_edit_buttons_hidden_for_those_who_cannot_edit(self):
+    def test_edit_buttons_shown_only_to_those_who_can_edit(self):
         edit = f'/{self.theirs.package_reference}/edit/'
         self.assertNotContains(self.get(self.mine_user, '/'), edit)
-        self.assertNotContains(self.get(self.owner, f'/{self.theirs.package_reference}/'), edit)
+        self.assertContains(self.get(self.owner, f'/{self.theirs.package_reference}/'), edit)
         self.assertContains(self.get(self.admin, '/'), edit)
 
     def test_email_only_owner_or_superuser(self):

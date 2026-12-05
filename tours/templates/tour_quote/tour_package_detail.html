@@ -347,7 +347,7 @@
     </div>
 
     <div class="flex flex-col mt-8 space-y-4 md:flex-row md:space-x-4 md:space-y-0">
-        {% if user.is_superuser or package.prepare_by_user_id == user.id and not is_owner %}
+        {% if user.is_superuser or is_owner or package.prepare_by_user_id == user.id %}
         <a href="{% url 'tour_package_edit' package.package_reference %}" class="px-6 py-3 font-semibold text-center text-white bg-blue-500 rounded-lg transition duration-300 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700">
           Edit Package
         </a>
@@ -407,7 +407,7 @@
 </div>
 
 <!-- Floating Action Button for Editing -->
-{% if user.is_superuser or package.prepare_by_user_id == user.id and not is_owner %}
+{% if user.is_superuser or is_owner or package.prepare_by_user_id == user.id %}
 <a href="{% url 'tour_package_edit' package.package_reference %}"
    class="fixed right-8 bottom-8 z-50 p-4 text-white bg-blue-600 rounded-full shadow-lg transition-transform duration-300 transform hover:bg-blue-700 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus:ring-blue-800"
    title="Edit Package">
